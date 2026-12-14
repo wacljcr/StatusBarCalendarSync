@@ -29,7 +29,7 @@ jobs:
           ...
           EOF
           for unit in Tweak Prefs; do
-            src=Tweak.m; opts=()
+            src=Tweak.m; opts=(-Os)
             if [[ $unit == Prefs ]]; then src=Pane.m; opts=(-Fstubs -framework Preferences); fi
             for a in arm64 arm64e; do
               xcrun --sdk iphoneos clang -target $a-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Os -Wno-deprecated-declarations -dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar$unit "${opts[@]}" -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics "$src" -o "$unit.$a"
