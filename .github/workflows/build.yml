@@ -7,28 +7,29 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Compile and verify both iOS architectures
+      - name: Build calendar and Settings
         run: |
           set -euo pipefail
-          for a in arm64 arm64e; do
-            xcrun --sdk iphoneos clang -arch $a -miphoneos-version-min=16.0 -fobjc-arc -Os -dynamiclib -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -Wl,-install_name,@rpath/StatusBarCalendar.dylib -Wl,-fixup_chains Tweak.m -o $a.dylib
-            codesign -f -s - --digest-algorithm=sha1,sha256 --identifier com.wa1y.StatusBarCalendar $a.dylib
-            codesign --verify $a.dylib
+          exec > >(tee build.log) 2>&1
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          for unit in Tweak Prefs; do
+            opts=(-bundle)
+            if [[ $unit == Tweak ]]; then opts=(-dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar.dylib); fi
+            for a in arm64 arm64e; do
+              xcrun --sdk iphoneos clang -target $a-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Os -Wno-deprecated-declarations "${opts[@]}" -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics "$unit.m" -o "$unit.$a"
+              codesign --force --sign - --digest-algorithm=sha1,sha256 -i com.wa1y.StatusBarCalendar.$unit "$unit.$a"
+              codesign --verify "$unit.$a"
+            done
+            xcrun lipo -create "$unit.arm64" "$unit.arm64e" -output "$unit"
+            xcrun lipo "$unit" -verify_arch arm64 arm64e
           done
-          lipo -create arm64.dylib arm64e.dylib -output StatusBarCalendar.dylib
-          lipo -verify_arch arm64 arm64e StatusBarCalendar.dylib
-          otool -l arm64e.dylib | grep LC_DYLD_CHAINED_FIXUPS
-          shasum -a 256 StatusBarCalendar.dylib > checksum.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Calendar
-          path: |
-            StatusBarCalendar.dylib
-            checksum.txt
-      - name: Export build for local packaging
+          shasum -a 256 Tweak Prefs > checksums.txt
+      - if: failure()
+        run: tail -20 build.log | while read -r s; do echo "::error::$s"; done
+      - name: Export signed builds
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Calendar 1.0.29-6 build $GITHUB_RUN_NUMBER" StatusBarCalendar.dylib checksum.txt
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Settings edition 1.0.29-7" Tweak Prefs checksums.txt
