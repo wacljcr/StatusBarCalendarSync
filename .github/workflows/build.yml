@@ -10,16 +10,29 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Build calendar and Settings
+      - name: Compile
         run: |
           set -euo pipefail
           exec > >(tee build.log) 2>&1
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          V=1.0.29-9
+          perl -pi -e "s/1\\.0\\.29-7/$V/g" Prefs.m
+          mkdir -p stubs/Preferences.framework
+          cat > stubs/Preferences.framework/Preferences.tbd <<'EOF'
+          --- !tapi-tbd
+          tbd-version: 4
+          targets: [ arm64-ios, arm64e-ios ]
+          install-name: '/System/Library/PrivateFrameworks/Preferences.framework/Preferences'
+          exports:
+            - targets: [ arm64-ios, arm64e-ios ]
+              objc-classes: [ PSListController ]
+          ...
+          EOF
           for unit in Tweak Prefs; do
-            opts=(-bundle)
-            if [[ $unit == Tweak ]]; then opts=(-dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar.dylib); fi
+            src=Tweak.m; opts=()
+            if [[ $unit == Prefs ]]; then src=Pane.m; opts=(-Fstubs -framework Preferences); fi
             for a in arm64 arm64e; do
-              xcrun --sdk iphoneos clang -target $a-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Os -Wno-deprecated-declarations "${opts[@]}" -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics "$unit.m" -o "$unit.$a"
+              xcrun --sdk iphoneos clang -target $a-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Os -Wno-deprecated-declarations -dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar$unit "${opts[@]}" -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics "$src" -o "$unit.$a"
               codesign --force --sign - --digest-algorithm=sha1,sha256 -i com.wa1y.StatusBarCalendar.$unit "$unit.$a"
               codesign --verify "$unit.$a"
             done
@@ -29,7 +42,6 @@ jobs:
           shasum -a 256 Tweak Prefs > checksums.txt
       - if: failure()
         run: tail -20 build.log | while read -r s; do echo "::error::$s"; done
-      - name: Export signed builds
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Settings edition 1.0.29-7" Tweak Prefs checksums.txt
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title 'Settings edition 1.0.29-9' Tweak Prefs checksums.txt
