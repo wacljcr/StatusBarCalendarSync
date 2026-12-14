@@ -1,32 +1,27 @@
 #import "Calendar.h"
-#import <objc/runtime.h>
-@interface WSCCalendarWindow : UIWindow @end
-@implementation WSCCalendarWindow @end
-static void handleClock(UIEvent *event){
- if(popup||event.type!=UIEventTypeTouches)return;
- UITouch *t=event.allTouches.anyObject;
- if(!t||t.phase!=UITouchPhaseBegan)return;
- UIWindow *w=t.window;
- if(!w||[w isKindOfClass:WSCCalendarWindow.class])return;
- CGPoint p=[t locationInView:w];CGFloat height=w.windowScene.statusBarManager.statusBarFrame.size.height;
- if(p.y<0||p.y>(height>0?height:47)+6||p.x<40||p.x>w.bounds.size.width*.38)return;
- UIWindowScene *scene=w.windowScene;
- dispatch_async(dispatch_get_main_queue(),^{
+#import <stdlib.h>
+#import <string.h>
+@interface WSCClockTap:UITapGestureRecognizer<UIGestureRecognizerDelegate>
+@end
+@implementation WSCClockTap
+-(BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
+ @try{UIWindow *w=t.window;if(!w||popup)return NO;CGPoint p=[t locationInView:w];CGFloat h=w.windowScene.statusBarManager.statusBarFrame.size.height;return p.x>=40&&p.x<=w.bounds.size.width*.38&&p.y>=0&&p.y<=(h>0?h:47)+6;}@catch(NSException *e){return NO;}
+}
+-(BOOL)gestureRecognizer:(UIGestureRecognizer*)a shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer*)b{return YES;}
+-(void)openCalendar:(UITapGestureRecognizer*)sender{
+ @try{UIWindowScene *scene=sender.view.window.windowScene;dispatch_async(dispatch_get_main_queue(),^{@try{
  if(popup||!reloadState())return;
- WSCCalendarWindow *win=scene?[[WSCCalendarWindow alloc]initWithWindowScene:scene]:[[WSCCalendarWindow alloc]initWithFrame:UIScreen.mainScreen.bounds];
- win.frame=UIScreen.mainScreen.bounds;win.windowLevel=UIWindowLevelStatusBar+12;win.backgroundColor=UIColor.clearColor;win.rootViewController=[WSCPanel new];popup=win;win.hidden=NO;
- });
+ UIWindow *win=scene?[[UIWindow alloc]initWithWindowScene:scene]:[[UIWindow alloc]initWithFrame:UIScreen.mainScreen.bounds];win.frame=UIScreen.mainScreen.bounds;win.windowLevel=UIWindowLevelStatusBar+12;win.backgroundColor=UIColor.clearColor;win.rootViewController=[WSCPanel new];popup=win;win.hidden=NO;
+ }@catch(NSException *e){closePanel();}});}@catch(NSException *e){}
 }
-static void (*sendOriginal)(id,SEL,UIEvent*);
-static void clockEvent(id receiver,SEL sel,UIEvent *event){
- @try{handleClock(event);}@catch(NSException *e){}
- sendOriginal(receiver,sel,event);
-}
+@end
+static void attachClock(UIWindow *w){@try{if(![w isKindOfClass:UIWindow.class]||w==popup)return;for(id g in w.gestureRecognizers)if([g isKindOfClass:WSCClockTap.class])return;WSCClockTap *g=[WSCClockTap new];[g addTarget:g action:@selector(openCalendar:)];g.delegate=g;g.cancelsTouchesInView=NO;g.delaysTouchesEnded=NO;[w addGestureRecognizer:g];}@catch(NSException *e){}}
 __attribute__((constructor)) static void initCalendar(void){
- dispatch_async(dispatch_get_main_queue(),^{
- static int token;notify_register_dispatch("com.wa1y.StatusBarCalendar.v29.changed",&token,dispatch_get_main_queue(),^(int t){reloadState();});
- reloadState();
- Method m=class_getInstanceMethod(UIApplication.class,@selector(sendEvent:));
- if(m)sendOriginal=(void(*)(id,SEL,UIEvent*))method_setImplementation(m,(IMP)clockEvent);
- });
+ if(strcmp(getprogname(),"SpringBoard"))return;
+ dispatch_async(dispatch_get_main_queue(),^{@try{
+ static int token;notify_register_dispatch("com.wa1y.StatusBarCalendar.v29.changed",&token,dispatch_get_main_queue(),^(int t){@try{reloadState();}@catch(NSException *e){}});
+ [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){@try{attachClock(n.object);}@catch(NSException *e){}}];
+ for(UIWindow *w in UIApplication.sharedApplication.windows)attachClock(w);
+ for(UIScene *s in UIApplication.sharedApplication.connectedScenes)if([s isKindOfClass:UIWindowScene.class])for(UIWindow *w in ((UIWindowScene*)s).windows)attachClock(w);
+ reloadState();}@catch(NSException *e){}});
 }
