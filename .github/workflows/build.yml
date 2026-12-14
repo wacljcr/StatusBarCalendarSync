@@ -1,0 +1,34 @@
+name: Calendar
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and verify both iOS architectures
+        run: |
+          set -euo pipefail
+          for a in arm64 arm64e; do
+            xcrun --sdk iphoneos clang -arch $a -miphoneos-version-min=16.0 -fobjc-arc -Os -dynamiclib -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics -Wl,-install_name,@rpath/StatusBarCalendar.dylib -Wl,-fixup_chains Tweak.m -o $a.dylib
+            codesign -f -s - --digest-algorithm=sha1,sha256 --identifier com.wa1y.StatusBarCalendar $a.dylib
+            codesign --verify $a.dylib
+          done
+          lipo -create arm64.dylib arm64e.dylib -output StatusBarCalendar.dylib
+          lipo -verify_arch arm64 arm64e StatusBarCalendar.dylib
+          otool -l arm64e.dylib | grep LC_DYLD_CHAINED_FIXUPS
+          shasum -a 256 StatusBarCalendar.dylib > checksum.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Calendar
+          path: |
+            StatusBarCalendar.dylib
+            checksum.txt
+      - name: Export build for local packaging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Calendar 1.0.29-6 build $GITHUB_RUN_NUMBER" StatusBarCalendar.dylib checksum.txt
