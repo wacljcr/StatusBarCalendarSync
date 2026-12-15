@@ -15,8 +15,7 @@ jobs:
           set -euo pipefail
           exec > >(tee build.log) 2>&1
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          V=1.0.29-11
-          perl -pi -e "s/1\\.0\\.29-7/$V/g" Prefs.m
+          V=1.0.29-12
           mkdir -p stubs/Preferences.framework
           cat > stubs/Preferences.framework/Preferences.tbd <<'EOF'
           --- !tapi-tbd
@@ -44,4 +43,4 @@ jobs:
         run: tail -20 build.log | while read -r s; do echo "::error::$s"; done
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title 'Settings edition 1.0.29-11' Tweak Prefs checksums.txt
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title 'Settings edition 1.0.29-12' Tweak Prefs checksums.txt
