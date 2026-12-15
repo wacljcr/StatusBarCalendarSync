@@ -33,7 +33,7 @@
 -(NSInteger)numberOfSectionsInTableView:(UITableView*)t{return 3;}
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return s==0?1:s==1?_events.count+1:2;}
 -(NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s{return @[@"日历",@"特别日子",@"同步与诊断"][s];}
--(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{return s==0?_status:s==1?@"轻点编辑，左滑删除。优先日期过后自动选择最近的日期。":@"状态栏日历 1.0.29-7";}
+-(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{return s==0?_status:s==1?@"轻点编辑，左滑删除。优先日期过后自动选择最近的日期。":@"状态栏日历 1.0.29-11";}
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];if(!i.section){c.textLabel.text=@"点按时间显示日历";UISwitch *s=[UISwitch new];s.on=_enabled;[s addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=s;}else if(i.section==1&&i.row<_events.count){NSDictionary *x=_events[i.row];c.textLabel.text=x[@"name"];c.detailTextLabel.text=x[@"date"];c.accessoryType=[_pin isEqual:x[@"id"]]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryDisclosureIndicator;}else{c.textLabel.text=i.section==1?@"＋ 添加特别日子":i.row?@"复制诊断日记":@"重新同步";c.textLabel.textColor=UIColor.systemBlueColor;}return c;}
 -(BOOL)tableView:(UITableView*)t canEditRowAtIndexPath:(NSIndexPath*)i{return i.section==1&&i.row<_events.count;}
 -(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath*)i{if(style==UITableViewCellEditingStyleDelete){if([_pin isEqual:_events[i.row][@"id"]])self.pin=@"";[_events removeObjectAtIndex:i.row];[self save];}}
@@ -43,7 +43,7 @@
 #else
  NSString *a=@"arm64";
 #endif
- UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"状态栏日历 1.0.29-7\n%s iOS %@ RootHide %@\n%@\n%@",u.machine,UIDevice.currentDevice.systemVersion,a,_status,[_history componentsJoinedByString:@"\n"]];[t cellForRowAtIndexPath:i].textLabel.text=@"诊断已复制";return;}
+ UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"状态栏日历 1.0.29-11\n%s iOS %@ RootHide %@\n%@\n%@",u.machine,UIDevice.currentDevice.systemVersion,a,_status,[_history componentsJoinedByString:@"\n"]];[t cellForRowAtIndexPath:i].textLabel.text=@"诊断已复制";return;}
  if(!i.section)return;NSInteger j=i.row;NSDictionary *e=j<_events.count?_events[j]:nil;NSString *key=e[@"id"]?:NSUUID.UUID.UUIDString;
  UIAlertController *p=[UIAlertController alertControllerWithTitle:@"特别日子" message:@"日期格式：2026-12-31" preferredStyle:UIAlertControllerStyleAlert];[p addTextFieldWithConfigurationHandler:^(UITextField *v){v.placeholder=@"名称";v.text=e[@"name"]; }];[p addTextFieldWithConfigurationHandler:^(UITextField *v){v.placeholder=@"年-月-日";v.text=e[@"date"];v.keyboardType=UIKeyboardTypeNumbersAndPunctuation;}];
  __weak UIAlertController *weak=p;
