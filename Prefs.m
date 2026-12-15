@@ -4,6 +4,54 @@
 #define DIR @"/var/mobile/Library/Application Support/com.wa1y.StatusBarCalendar"
 #define FILE1 DIR @"/state.plist"
 #define ACK DIR @"/receipt.plist"
+
+// 特别日子编辑弹窗：名称输入 + 日期滚轮（同时钟闹钟样式）
+@interface WSCDatePickerController : UIViewController
+@property(copy) NSString *initialName,*initialDate;
+@property(copy) void(^onSave)(NSString*,NSString*,BOOL);
+@end
+@implementation WSCDatePickerController{
+ UITextField *nameField;
+ UIDatePicker *picker;
+}
+- (void)viewDidLoad{
+ [super viewDidLoad];
+ self.view.backgroundColor=[UIColor systemBackgroundColor];
+ self.modalPresentationStyle=UIModalPresentationFormSheet;
+ self.preferredContentSize=CGSizeMake(340,430);
+ UILabel *title=[UILabel new];title.text=@"特别日子";title.font=[UIFont boldSystemFontOfSize:17];title.textAlignment=NSTextAlignmentCenter;
+ nameField=[UITextField new];nameField.placeholder=@"名称";nameField.borderStyle=UITextBorderStyleRoundedRect;nameField.text=_initialName;
+ picker=[UIDatePicker new];picker.datePickerMode=UIDatePickerModeDate;
+ if(@available(iOS 13.4,*))picker.preferredDatePickerStyle=UIDatePickerStyleWheels;
+ NSDateFormatter *f=[NSDateFormatter new];f.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];f.dateFormat=@"yyyy-MM-dd";
+ NSDate *d=[f dateFromString:_initialDate];picker.date=d?:[NSDate date];
+ UILabel *hint=[UILabel new];hint.text=@"用滚轮选择日期";hint.font=[UIFont systemFontOfSize:12];hint.textColor=[UIColor secondaryLabelColor];
+ UIButton *save=[UIButton buttonWithType:UIButtonTypeSystem];[save setTitle:@"保存" forState:UIControlStateNormal];
+ UIButton *prio=[UIButton buttonWithType:UIButtonTypeSystem];[prio setTitle:@"保存并优先倒计时" forState:UIControlStateNormal];
+ UIButton *cancel=[UIButton buttonWithType:UIButtonTypeSystem];[cancel setTitle:@"取消" forState:UIControlStateNormal];
+ UIStackView *row=[UIStackView new];row.axis=UILayoutConstraintAxisHorizontal;row.spacing=8;row.distribution=UIStackViewDistributionFillEqually;
+ [row addArrangedSubview:save];[row addArrangedSubview:prio];[row addArrangedSubview:cancel];
+ UIStackView *stack=[UIStackView new];stack.axis=UILayoutConstraintAxisVertical;stack.spacing=14;
+ [stack addArrangedSubview:title];[stack addArrangedSubview:nameField];[stack addArrangedSubview:picker];[stack addArrangedSubview:hint];[stack addArrangedSubview:row];
+ stack.translatesAutoresizingMaskIntoConstraints=NO;
+ [self.view addSubview:stack];
+ [NSLayoutConstraint activateConstraints:@[
+  [stack.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:16],
+  [stack.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+  [stack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+  [nameField.heightAnchor constraintEqualToConstant:40],
+  [picker.heightAnchor constraintEqualToConstant:200],
+ ]];
+ [cancel addTarget:self action:@selector(doCancel) forControlEvents:UIControlEventTouchUpInside];
+ [save addTarget:self action:@selector(doSave) forControlEvents:UIControlEventTouchUpInside];
+ [prio addTarget:self action:@selector(doPrio) forControlEvents:UIControlEventTouchUpInside];
+}
+- (NSString*)dateString{NSDateFormatter *f=[NSDateFormatter new];f.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];f.dateFormat=@"yyyy-MM-dd";return [f stringFromDate:picker.date];}
+- (void)doCancel{[self dismissViewControllerAnimated:YES completion:nil];}
+- (void)doSave{NSString *n=[nameField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];if(!n.length){nameField.layer.borderColor=UIColor.systemRedColor.CGColor;nameField.layer.borderWidth=1;return;}if(_onSave)_onSave(n,[self dateString],NO);[self dismissViewControllerAnimated:YES completion:nil];}
+- (void)doPrio{NSString *n=[nameField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];if(!n.length){nameField.layer.borderColor=UIColor.systemRedColor.CGColor;nameField.layer.borderWidth=1;return;}if(_onSave)_onSave(n,[self dateString],YES);[self dismissViewControllerAnimated:YES completion:nil];}
+@end
+
 @interface WSCSettings:UITableViewController
 @property(strong) NSMutableArray *events;
 @property(copy) NSString *pin,*revision,*status;
@@ -33,7 +81,7 @@
 -(NSInteger)numberOfSectionsInTableView:(UITableView*)t{return 3;}
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{return s==0?1:s==1?_events.count+1:2;}
 -(NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s{return @[@"日历",@"特别日子",@"同步与诊断"][s];}
--(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{return s==0?_status:s==1?@"轻点编辑，左滑删除。优先日期过后自动选择最近的日期。":@"状态栏日历 1.0.29-11";}
+-(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{return s==0?_status:s==1?@"轻点编辑，左滑删除。日期用滚轮选择，优先日期过后自动选择最近的日期。":@"状态栏日历 1.0.29-12";}
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{UITableViewCell *c=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];if(!i.section){c.textLabel.text=@"点按时间显示日历";UISwitch *s=[UISwitch new];s.on=_enabled;[s addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=s;}else if(i.section==1&&i.row<_events.count){NSDictionary *x=_events[i.row];c.textLabel.text=x[@"name"];c.detailTextLabel.text=x[@"date"];c.accessoryType=[_pin isEqual:x[@"id"]]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryDisclosureIndicator;}else{c.textLabel.text=i.section==1?@"＋ 添加特别日子":i.row?@"复制诊断日记":@"重新同步";c.textLabel.textColor=UIColor.systemBlueColor;}return c;}
 -(BOOL)tableView:(UITableView*)t canEditRowAtIndexPath:(NSIndexPath*)i{return i.section==1&&i.row<_events.count;}
 -(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath*)i{if(style==UITableViewCellEditingStyleDelete){if([_pin isEqual:_events[i.row][@"id"]])self.pin=@"";[_events removeObjectAtIndex:i.row];[self save];}}
@@ -43,10 +91,16 @@
 #else
  NSString *a=@"arm64";
 #endif
- UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"状态栏日历 1.0.29-11\n%s iOS %@ RootHide %@\n%@\n%@",u.machine,UIDevice.currentDevice.systemVersion,a,_status,[_history componentsJoinedByString:@"\n"]];[t cellForRowAtIndexPath:i].textLabel.text=@"诊断已复制";return;}
+ UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"状态栏日历 1.0.29-12\n%s iOS %@ RootHide %@\n%@\n%@",u.machine,UIDevice.currentDevice.systemVersion,a,_status,[_history componentsJoinedByString:@"\n"]];[t cellForRowAtIndexPath:i].textLabel.text=@"诊断已复制";return;}
  if(!i.section)return;NSInteger j=i.row;NSDictionary *e=j<_events.count?_events[j]:nil;NSString *key=e[@"id"]?:NSUUID.UUID.UUIDString;
- UIAlertController *p=[UIAlertController alertControllerWithTitle:@"特别日子" message:@"日期格式：2026-12-31" preferredStyle:UIAlertControllerStyleAlert];[p addTextFieldWithConfigurationHandler:^(UITextField *v){v.placeholder=@"名称";v.text=e[@"name"]; }];[p addTextFieldWithConfigurationHandler:^(UITextField *v){v.placeholder=@"年-月-日";v.text=e[@"date"];v.keyboardType=UIKeyboardTypeNumbersAndPunctuation;}];
- __weak UIAlertController *weak=p;
- for(int b=0;b<2;b++){[p addAction:[UIAlertAction actionWithTitle:b?@"保存并优先倒计时":@"普通保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action){NSString *name=[weak.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];NSString *day=weak.textFields.lastObject.text;NSDateFormatter *f=[NSDateFormatter new];f.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];f.dateFormat=@"yyyy-MM-dd";NSDate *d=[f dateFromString:day];if(!name.length||!d||![[f stringFromDate:d] isEqual:day]){self.status=@"未保存：请检查名称和日期格式";[t reloadData];return;}self.events[j]=@{@"name":name,@"date":day,@"id":key};if(b)self.pin=key;else if([self.pin isEqual:key])self.pin=@"";[self save];}]];}
- [p addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:p animated:YES completion:nil];}
+ WSCDatePickerController *pc=[WSCDatePickerController new];
+ pc.initialName=e[@"name"];pc.initialDate=e[@"date"];
+ __weak typeof(self) ws=self;
+ pc.onSave=^(NSString *name,NSString *date,BOOL priority){
+  if(!name.length){ws.status=@"未保存：请填写名称";[ws.tableView reloadData];return;}
+  ws.events[j]=@{@"name":name,@"date":date,@"id":key};
+  if(priority)ws.pin=key;else if([ws.pin isEqual:key])ws.pin=@"";
+  [ws save];
+ };
+ [self presentViewController:pc animated:YES completion:nil];}
 @end
